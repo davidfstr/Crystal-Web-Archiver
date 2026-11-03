@@ -23,7 +23,7 @@ import wx
 
 _MAX_DOWNLOAD_DURATION_PER_STANDARD_ITEM = (
     4 +  # fetch + parse time
-    crystal.task.DELAY_BETWEEN_DOWNLOADS
+    (crystal.task.DELAY_BETWEEN_DOWNLOADS + crystal.task.DELAY_BETWEEN_DOWNLOADS_JITTER)
 ) * 2.5  # fudge factor
 _MAX_DOWNLOAD_DURATION_PER_LARGE_ITEM = (
     _MAX_DOWNLOAD_DURATION_PER_STANDARD_ITEM * 

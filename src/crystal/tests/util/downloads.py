@@ -12,12 +12,15 @@ if TYPE_CHECKING:
 
 @contextmanager
 def delay_between_downloads_minimized() -> Iterator[None]:
-    old_value = crystal.task.DELAY_BETWEEN_DOWNLOADS
+    old_base = crystal.task.DELAY_BETWEEN_DOWNLOADS
+    old_jitter = crystal.task.DELAY_BETWEEN_DOWNLOADS_JITTER
     crystal.task.DELAY_BETWEEN_DOWNLOADS = 0
+    crystal.task.DELAY_BETWEEN_DOWNLOADS_JITTER = 0
     try:
         yield
     finally:
-        crystal.task.DELAY_BETWEEN_DOWNLOADS = old_value
+        crystal.task.DELAY_BETWEEN_DOWNLOADS = old_base
+        crystal.task.DELAY_BETWEEN_DOWNLOADS_JITTER = old_jitter
 
 
 def load_children_of_drg_task(
