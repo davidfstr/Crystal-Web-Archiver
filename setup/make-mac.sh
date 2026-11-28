@@ -24,6 +24,10 @@ fi
 # Slim .app
 echo "Slimming .app..."
 rm -r dist/Crystal.app/Contents/Resources/lib/python3.*/wx/locale/*
+# Remove botocore's bundled CA certificates.
+# Crystal verifies HTTPS certificates using the OS certificate store instead.
+# See xbotocore.use_system_certificate_store().
+rm dist/Crystal.app/Contents/Resources/lib/python3.*/botocore/cacert.pem
 
 # Codesign if signing certificate is available in the keychain and environment variables are set
 if [ -n "$CERTIFICATE_NAME" ] && security find-identity -v -p codesigning | grep -q "$CERTIFICATE_NAME"; then

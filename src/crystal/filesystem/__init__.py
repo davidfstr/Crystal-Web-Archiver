@@ -645,6 +645,9 @@ class S3Filesystem(_AbstractFilesystem):
     def _create_s3_client(self, region: str):
         """Creates a boto3 S3 client using this filesystem's credentials."""
         import boto3
+        from crystal.util.xbotocore import use_system_certificate_store
+        
+        use_system_certificate_store()
         
         if isinstance(self._credentials, S3Filesystem.ProfileCredentials):
             session = boto3.Session(profile_name=self._credentials.profile_name)

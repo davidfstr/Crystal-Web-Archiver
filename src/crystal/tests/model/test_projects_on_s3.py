@@ -41,16 +41,22 @@ from crystal.tests.util import xtempfile
 from crystal.tests.util.wait import wait_for, wait_for_and_return
 from crystal.tests.util.windows import MainWindow, OpenOrCreateDialog
 from crystal.tests.util.wx_keyboard_actions import press_tab_in_window_to_navigate_focus
+from crystal.util.bulkheads import capture_crashes_to_stderr
 from crystal.util.controls import click_button, TreeItem
 from crystal.util.wx_dialog import mocked_show_modal
 from crystal.util.wx_window import SetFocus
 from crystal.util.xos import is_mac_os, is_windows
+from crystal.util.xthreading import bg_call_later
 from crystal.model.s3vfs import S3VFSFile
 from io import TextIOBase
 import os
 import re
+import socket
+import ssl
 import subprocess
+import sys
 import tempfile
+import threading
 from typing import assert_never
 import wx
 from unittest import SkipTest, skip
@@ -762,6 +768,49 @@ async def test_project_path_is_s3_url_with_credentials_removed_given_project_ope
                     assert project.path == expected_path
                 finally:
                     await mw.close()
+
+
+# === Test: HTTPS Certificates ===
+
+async def test_s3_client_verifies_https_certificates_using_os_certificate_store_rather_than_botocore_bundled_ca_certificates() -> None:
+    import botocore.exceptions
+    import truststore
+
+    with _tcp_server_that_closes_connections_immediately() as port, \
+            patch.dict(os.environ, {
+                # Send S3 requests to the local server
+                'AWS_ENDPOINT_URL_S3': f'https://127.0.0.1:{port}',
+                # Fail fast after the first connection attempt
+                'AWS_MAX_ATTEMPTS': '1',
+            }), \
+            _ca_certificates_loaded_recorded() as ca_certificates_loaded:
+        s3_client = S3Filesystem(S3Filesystem.Credentials(
+            access_key_id='fake-access-key',
+            secret_access_key='fake-secret-key',
+        ))._create_s3_client('us-east-1')
+
+        # Ensure HTTPS connections verify certificates using the OS certificate store
+        ssl_context = s3_client._endpoint.http_session._manager.connection_pool_kw['ssl_context']
+        assert isinstance(ssl_context, truststore.SSLContext), \
+            f'Expected truststore.SSLContext but found {type(ssl_context)!r}'
+
+        # Ensure HTTPS connections do not load botocore's bundled CA certificates
+        try:
+            s3_client.head_bucket(Bucket='test-bucket')
+        except botocore.exceptions.BotoCoreError:
+            pass  # expected: local server closes the connection during the TLS handshake
+        else:
+            raise AssertionError('Expected S3 request to fail')
+        assertEqual([], ca_certificates_loaded)
+
+
+async def test_binary_build_of_crystal_does_not_bundle_botocore_ca_certificates() -> None:
+    if getattr(sys, 'frozen', None) is None:
+        raise SkipTest('only relevant for binary builds of Crystal')
+
+    import botocore.httpsession
+    assert not os.path.exists(botocore.httpsession.DEFAULT_CA_BUNDLE), \
+        f'Expected botocore CA bundle to be removed from build: {botocore.httpsession.DEFAULT_CA_BUNDLE}'
 
 
 # === Test: Read ===
@@ -1696,3 +1745,58 @@ async def _ensure_can_serve_a_resource_revision(mw: MainWindow, project: Project
         assertRegex(home_page.content, r'imgs\.xkcd\.com')
     finally:
         await mw.close()
+
+
+# === Utility: HTTPS Certificates ===
+
+@contextmanager
+def _tcp_server_that_closes_connections_immediately() -> Iterator[int]:
+    """
+    Context in which a local TCP server accepts connections and
+    immediately closes them, before any TLS handshake can complete.
+
+    Yields the port of the server.
+    """
+    stopped = threading.Event()
+    with socket.create_server(('127.0.0.1', 0)) as server_sock:
+        server_sock.settimeout(0.1)
+        port = server_sock.getsockname()[1]
+
+        @capture_crashes_to_stderr
+        def serve() -> None:
+            while not stopped.is_set():
+                try:
+                    (conn, _) = server_sock.accept()
+                except TimeoutError:
+                    continue
+                conn.close()
+        server_thread = bg_call_later(serve, name='test.tcp_server_that_closes_connections_immediately', daemon=True)
+        try:
+            yield port
+        finally:
+            stopped.set()
+            server_thread.join()
+
+
+@contextmanager
+def _ca_certificates_loaded_recorded() -> Iterator[list[object]]:
+    """
+    Context in which all CA certificates loaded into any SSLContext,
+    via SSLContext.load_verify_locations(), are recorded.
+
+    Yields the list of (cafile, capath, cadata) tuples that were loaded.
+    """
+    import truststore
+
+    loaded = []  # type: list[object]
+
+    def recording_load_verify_locations_of(cls: type[ssl.SSLContext]):
+        original_load_verify_locations = cls.load_verify_locations
+        def load_verify_locations(self, cafile=None, capath=None, cadata=None):
+            loaded.append((cafile, capath, cadata))
+            return original_load_verify_locations(self, cafile, capath, cadata)
+        return patch.object(cls, 'load_verify_locations', load_verify_locations)
+
+    with recording_load_verify_locations_of(ssl.SSLContext), \
+            recording_load_verify_locations_of(truststore.SSLContext):
+        yield loaded
