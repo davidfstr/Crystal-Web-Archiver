@@ -25,6 +25,14 @@ call poetry run python -c "import os, shutil, apsw; shutil.copytree(os.path.dirn
 @echo Copying in AWS S3 dependencies...
 call poetry run python copy_aws_deps.py
 
+@rem Ensure no certificates were bundled, such as ones that a dependency vendors
+@echo Checking for certificates...
+call poetry run python check_no_certificates.py dist
+@IF %ERRORLEVEL% NEQ 0 (
+    @echo "ERROR: Certificates found in dist. Aborting."
+    @exit %ERRORLEVEL%
+)
+
 @echo Built files:
 dir dist
 

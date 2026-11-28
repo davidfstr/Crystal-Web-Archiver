@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager, nullcontext
 from crystal.browser.new_root_url import fields_hide_hint_when_focused
+from crystal.download import get_ssl_context
 from crystal.model import Project, Resource, RootResource
 from crystal.task import DownloadResourceGroupTask
 from crystal.tests.util.asserts import assertEqual
@@ -28,6 +29,7 @@ from crystal.url_input import _candidate_urls_from_user_input as EXPAND
 from crystal.util.wx_dialog import mocked_show_modal
 from crystal.util.wx_window import SetFocus
 import os
+import ssl
 import time
 from typing import Self
 from unittest import skip
@@ -1296,7 +1298,11 @@ async def _new_root_url_dialog_open(
 @contextmanager
 def _urlopen_responding_with(responses: '_UrlOpenHttpResponse | dict[str, _UrlOpenHttpResponse]') -> Iterator[None]:
     with _EXPAND_enabled():
-        def mock_urlopen(url: str, timeout: float=0):
+        def mock_urlopen(url: str, timeout: float=0, context: ssl.SSLContext | None=None):
+            # Ensure HTTPS certificates are verified using the OS certificate store
+            assert context is get_ssl_context(), \
+                'Expected urlopen() to be called with context=get_ssl_context()'
+            
             if isinstance(responses, _UrlOpenHttpResponse):
                 return responses
             else:
@@ -1335,14 +1341,14 @@ def _urlopen_paused() -> Iterator[None]:
     
     original_func = crystal.url_input.urlopen  # capture
     
-    def pausable_urlopen(url: str, timeout: float=0):
+    def pausable_urlopen(url: str, timeout: float=0, context: ssl.SSLContext | None=None):
         nonlocal done
         
         waiting = True
         while paused:
             time.sleep(DEFAULT_WAIT_PERIOD)
         
-        result = original_func(url, timeout=timeout)
+        result = original_func(url, timeout=timeout, context=context)
         
         waiting = False
         done = True

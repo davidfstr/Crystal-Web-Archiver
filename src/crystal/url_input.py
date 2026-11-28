@@ -1,5 +1,5 @@
 from collections.abc import Callable, Generator
-from crystal.download import HTTP_REQUEST_TIMEOUT
+from crystal.download import get_ssl_context, HTTP_REQUEST_TIMEOUT
 from crystal.util.bulkheads import capture_crashes_to_stderr
 from crystal.util.test_mode import tests_are_running
 from crystal.util.xthreading import (
@@ -204,7 +204,7 @@ def _resolve_url_from_candidates(
             raise _ResolveCanceled()
         try:
             print(f'Probing URL: {url_candidate}')
-            with urlopen(url_candidate, timeout=HTTP_REQUEST_TIMEOUT) as f:
+            with urlopen(url_candidate, timeout=HTTP_REQUEST_TIMEOUT, context=get_ssl_context()) as f:
                 if (f.getcode() // 100) != 2:  # not HTTP 2xx Success
                     continue
                 
