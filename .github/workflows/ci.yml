@@ -361,8 +361,8 @@ jobs:
           # NOTE: Earliest macOS supported by Crystal is macOS 13 (from the README)
           #- macos-12   # no longer supported by GitHub Actions after 12/3/2024
           #- macos-13   # last macOS runner to run on Intel rather than arm64; no longer supported by GitHub Actions after 12/4/2025
-          - macos-14  # ARM-based
-          #- macos-15  # ARM-based
+          #- macos-14  # no longer supported by GitHub Actions as of 11/29/2026
+          - macos-15  # ARM-based
         # Test the latest supported Python version only
         python-version:
           # TODO: Upgrade to Python 3.14
@@ -600,7 +600,7 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && 
                 github.event.inputs.build_dist_artifact == 'true' && 
                 matrix.python-version == '3.13.5' && 
-                matrix.os == 'macos-14' }}
+                matrix.os == 'macos-15' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7
         with:
           name: dist-mac

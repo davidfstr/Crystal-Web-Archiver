@@ -37,7 +37,7 @@ from crystal.tests.util.wait import DEFAULT_WAIT_TIMEOUT
 from crystal.tests.util.windows import OpenOrCreateDialog
 from crystal.tests.util import xtempfile
 from crystal.util.ports import port_in_use
-from crystal.util.xos import is_mac_os
+from crystal.util.xos import is_ci, is_mac_os, mac_version
 from io import TextIOBase
 import os
 import signal
@@ -45,6 +45,18 @@ import socket
 import textwrap
 from unittest import skip
 import urllib.request
+
+
+# Marks tests that bind a server to a non-loopback host like 0.0.0.0.
+# 
+# On macOS 15+ such a bind shows an "Allow Crystal to find devices on local
+# networks?" permission prompt which blocks the server from starting.
+# On CI nobody can approve that prompt, so the test times out.
+_binds_to_non_loopback_host = (
+    skip('cannot approve "find devices on local networks" permission prompt on CI')
+    if is_mac_os() and is_ci() and (mac_version() or [0]) >= [15]
+    else (lambda f: f)
+)
 
 
 def _is_port_in_use(port: int, hostname: str = '127.0.0.1') -> bool:
@@ -283,6 +295,7 @@ def test_when_launched_with_serve_and_port_then_binds_to_specified_port() -> Non
             assertIn('Server started at: http://127.0.0.1:8080', server_start_message)
 
 
+@_binds_to_non_loopback_host
 def test_when_launched_with_serve_and_host_then_binds_to_specified_host() -> None:
     with _temporary_project() as project_path:
         # Create empty project
@@ -352,6 +365,7 @@ def test_when_launched_with_serve_and_host_equal_to_127_0_0_1_and_without_readon
             assertNotIn('To allow remote modifications', server_start_message)
 
 
+@_binds_to_non_loopback_host
 def test_when_launched_with_serve_and_host_other_than_127_0_0_1_and_without_no_readonly_then_serves_as_readonly() -> None:
     with _temporary_project() as project_path:
         # Create empty project
@@ -367,6 +381,7 @@ def test_when_launched_with_serve_and_host_other_than_127_0_0_1_and_without_no_r
             assertIn('To allow remote modifications, restart with --no-readonly', server_start_message)
 
 
+@_binds_to_non_loopback_host
 def test_when_launched_with_serve_and_host_other_than_127_0_0_1_and_with_no_readonly_then_serves_as_writable() -> None:
     with _temporary_project() as project_path:
         # Create empty project
