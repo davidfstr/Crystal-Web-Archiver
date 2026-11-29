@@ -74,12 +74,24 @@ if [ -n "$CERTIFICATE_NAME" ] && security find-identity -v -p codesigning | grep
     echo "Notarizing .app..."
     ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$APP_PATH.zip"
     NOTARY_OUT=$(mktemp)
-    xcrun notarytool submit "$APP_PATH.zip" \
-        --apple-id "$APPLE_ID" \
-        --team-id "$APPLE_TEAM_ID" \
-        --password "$APPLE_APP_SPECIFIC_PASSWORD" \
-        --wait | tee "$NOTARY_OUT"
-    NOTARY_SUBMIT_EXIT_CODE=$?
+    NOTARY_EXIT_CODE_FILE=$(mktemp)
+    # NOTE: Capture the exit code of notarytool itself rather than of tee,
+    #       which would otherwise be the exit code of the pipeline
+    {
+        xcrun notarytool submit "$APP_PATH.zip" \
+            --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+            --wait 2>&1
+        echo $? > "$NOTARY_EXIT_CODE_FILE"
+    } | tee "$NOTARY_OUT"
+    NOTARY_SUBMIT_EXIT_CODE=$(cat "$NOTARY_EXIT_CODE_FILE")
+    rm "$NOTARY_EXIT_CODE_FILE"
+    # NOTE: notarytool may exit with code 0 even if the submission was rejected
+    #       (ex: "status: Invalid"), so also require that it was accepted
+    if [ $NOTARY_SUBMIT_EXIT_CODE -eq 0 ] && ! grep -q 'status: Accepted' "$NOTARY_OUT"; then
+        NOTARY_SUBMIT_EXIT_CODE=1
+    fi
     NOTARY_ID=$(grep -Eo 'id: [a-f0-9\-]+' "$NOTARY_OUT" | head -1 | awk '{print $2}')
     if [ -n "$NOTARY_ID" ]; then
         # Only show notarization log if requested via CI input
