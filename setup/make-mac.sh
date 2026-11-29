@@ -24,6 +24,23 @@ fi
 # Slim .app
 echo "Slimming .app..."
 rm -r dist/Crystal.app/Contents/Resources/lib/python3.*/wx/locale/*
+# Remove botocore's bundled CA certificates.
+# Crystal verifies HTTPS certificates using the OS certificate store instead.
+# See xbotocore.use_system_certificate_store().
+rm dist/Crystal.app/Contents/Resources/lib/python3.*/botocore/cacert.pem
+# Remove the CA certificates that py2app's "sslmod" recipe copies from the
+# building Python's OpenSSL configuration. Crystal verifies HTTPS certificates
+# using the OS certificate store instead (via truststore), which doesn't read
+# the $SSL_CERT_FILE and $SSL_CERT_DIR paths that the recipe sets at startup.
+rm -r dist/Crystal.app/Contents/Resources/openssl.ca
+
+# Ensure no CA certificates remain, such as ones that a dependency vendors
+echo "Checking .app for certificates..."
+python check_no_certificates.py dist/Crystal.app
+if [ $? -ne 0 ]; then
+    echo "ERROR: Certificates found in .app. Aborting."
+    exit 1
+fi
 
 # Codesign if signing certificate is available in the keychain and environment variables are set
 if [ -n "$CERTIFICATE_NAME" ] && security find-identity -v -p codesigning | grep -q "$CERTIFICATE_NAME"; then

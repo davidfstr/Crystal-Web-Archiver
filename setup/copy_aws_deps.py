@@ -77,6 +77,10 @@ _prune_data_dir(
     keep={'s3', 'endpoints.json', 'partitions.json',
           'sdk-default-configuration.json', '_retry.json'},
 )
+# Remove botocore's bundled CA certificates.
+# Crystal verifies HTTPS certificates using the OS certificate store instead.
+# See xbotocore.use_system_certificate_store().
+os.remove(os.path.join(botocore_dst, 'cacert.pem'))
 
 # --- boto3 (S3 data only) ---
 import boto3  # noqa: E402

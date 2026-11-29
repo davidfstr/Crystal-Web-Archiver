@@ -10,6 +10,16 @@ Release Notes ⋮
 [high-priority issues]: https://github.com/davidfstr/Crystal-Web-Archiver/issues?q=is%3Aopen+is%3Aissue+label%3Apriority-high
 [medium-priority issues]: https://github.com/davidfstr/Crystal-Web-Archiver/issues?q=is%3Aopen+is%3Aissue+label%3Apriority-medium
 
+### main
+
+* Security improvements
+    * Crystal no longer bundles any HTTPS CA certificates. Certificates are now
+      loaded from the system certificate store under all circumstances.
+        * HTTPS certificates checked when resolving a URL entered without a scheme
+          (like `xkcd.com`) are now verified using the system certificate store.
+        * HTTPS certificates for AWS S3 connections are now verified using the
+          system certificate store rather than botocore's static certificate bundle.
+
 ### v2.3.0 (April 2, 2026)
 
 Crystal can now open projects saved to AWS S3 cloud hosting,

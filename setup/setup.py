@@ -111,6 +111,10 @@ if sys.platform == 'darwin':
                 'tkinter', 'tk',  # unused; hard to build universal2 version
                 'zstandard',  # unused; hard to build universal2 version; optional urllib3 dependency
                 'playwright',  # large test dependency
+                # pip vendors a CA certificate bundle (certifi).
+                # Crystal never distributes certificates. See check_no_certificates.py.
+                # NOTE: Only wx.tools.wxget imports pip, and Crystal doesn't use it.
+                'pip',
             ],
             # Workaround for py2app + Python 3.13+ dylib signing issue
             # https://github.com/ronaldoussoren/py2app/issues/546
@@ -180,6 +184,10 @@ elif sys.platform == 'win32':
                 # when bundled inside py2exe's zip.
                 # Bundle them with make-win.bat instead.
                 'botocore', 'boto3',
+                # pip vendors a CA certificate bundle (certifi).
+                # Crystal never distributes certificates. See check_no_certificates.py.
+                # NOTE: Only wx.tools.wxget imports pip, and Crystal doesn't use it.
+                'pip',
             ],
             'ignores': [
                 # Mac junk
