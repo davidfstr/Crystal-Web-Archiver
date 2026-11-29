@@ -11,6 +11,14 @@ on:
     branches:
       - main
       - 'copilot/*'
+      # Dependabot PR branches, like "dependabot/pip/pip-b5d564a1e8".
+      #
+      # NOTE: Uses push rather than pull_request because a pull_request
+      #       `branches` filter matches the PR's base branch, not its head branch.
+      # NOTE: Dependabot-triggered runs receive a read-only GITHUB_TOKEN and
+      #       no Actions secrets. That is fine because secrets are only used by
+      #       workflow_dispatch runs that build distribution artifacts.
+      - 'dependabot/**'
   # Allow CI to be run manually in GitHub Actions UI
   workflow_dispatch:
     inputs:
