@@ -115,6 +115,13 @@ if sys.platform == 'darwin':
                 # Crystal never distributes certificates. See check_no_certificates.py.
                 # NOTE: Only wx.tools.wxget imports pip, and Crystal doesn't use it.
                 'pip',
+                # certifi is a CA certificate bundle.
+                # Crystal never distributes certificates. See check_no_certificates.py.
+                # NOTE: botocore imports certifi optionally,
+                #       falling back gracefully if it is missing.
+                #       certifi is bundled only if installed in the building Python,
+                #       as it is on GitHub Actions macOS runners.
+                'certifi',
             ],
             # Workaround for py2app + Python 3.13+ dylib signing issue
             # https://github.com/ronaldoussoren/py2app/issues/546
@@ -188,6 +195,12 @@ elif sys.platform == 'win32':
                 # Crystal never distributes certificates. See check_no_certificates.py.
                 # NOTE: Only wx.tools.wxget imports pip, and Crystal doesn't use it.
                 'pip',
+                # certifi is a CA certificate bundle.
+                # Crystal never distributes certificates. See check_no_certificates.py.
+                # NOTE: botocore imports certifi optionally,
+                #       falling back gracefully if it is missing.
+                #       certifi is bundled only if installed in the building Python.
+                'certifi',
             ],
             'ignores': [
                 # Mac junk
