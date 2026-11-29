@@ -3,9 +3,15 @@
 Watchdog script that runs a subprocess while monitoring its output.
 
 If the subprocess fails to print anything on stdout/stderr for more than
-the specified timeout period, it aborts the subprocess with SIGABRT.
-If the subprocess still fails to terminate after 5 seconds, Popen.terminate()
-is used to stop the process.
+the specified timeout period, it interrupts the subprocess with SIGINT.
+If the subprocess fails to terminate after 5 seconds, it aborts the subprocess
+with SIGABRT. If the subprocess still fails to terminate after 5 more seconds,
+it kills the subprocess with SIGKILL.
+
+On POSIX systems the subprocess runs in its own process group and signals are
+sent to the entire group, just like pressing Ctrl+C in a terminal does.
+That way signals reach the real command even when it is wrapped by
+another command like `xvfb-run` which would not forward signals itself.
 
 This is useful for CI jobs where test runners might hang indefinitely.
 
@@ -92,7 +98,10 @@ class SubprocessWatchdog:
                 command,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                bufsize=0  # Unbuffered for real-time output
+                bufsize=0,  # Unbuffered for real-time output
+                # Run in a new process group so that signals can be sent
+                # to the entire process tree. See _send_signal().
+                start_new_session=(os.name == 'posix'),
             )
             
             # Start monitoring thread
@@ -134,11 +143,11 @@ class SubprocessWatchdog:
             # Handle Ctrl+C gracefully
             if self._process and self._process.poll() is None:
                 # Send SIGINT (Ctrl+C) to interrupt process nicely
-                os.kill(self._process.pid, signal.SIGINT)
+                self._send_signal(signal.SIGINT)
                 try:
                     self._process.wait(timeout=5.0)
                 except subprocess.TimeoutExpired:
-                    self._process.kill()
+                    self._kill()
             return 130  # Standard exit code for SIGINT
         
         except Exception as e:
@@ -189,11 +198,7 @@ class SubprocessWatchdog:
                 file=sys.stderr,
                 flush=True,
             )
-            try:
-                os.kill(self._process.pid, signal.SIGINT)
-            except (OSError, ProcessLookupError):
-                # Process might have already terminated
-                pass
+            self._send_signal(signal.SIGINT)
             try:
                 # Wait for graceful termination
                 self._process.wait(timeout=5.0)
@@ -205,11 +210,7 @@ class SubprocessWatchdog:
                     file=sys.stderr,
                     flush=True,
                 )
-                try:
-                    os.kill(self._process.pid, signal.SIGABRT)
-                except (OSError, ProcessLookupError):
-                    # Process might have already terminated
-                    pass
+                self._send_signal(signal.SIGABRT)
                 try:
                     # Wait for graceful termination
                     self._process.wait(timeout=5.0)
@@ -221,11 +222,45 @@ class SubprocessWatchdog:
                         file=sys.stderr,
                         flush=True,
                     )
-                    try:
-                        self._process.kill()
-                    except (OSError, ProcessLookupError):
-                        pass
+                    self._kill()
             break
+    
+    # === Utility ===
+    
+    def _kill(self) -> None:
+        """
+        Forcibly kills the subprocess and, on POSIX, all of its descendants
+        in the same process group.
+        """
+        if os.name == 'posix':
+            self._send_signal(signal.SIGKILL)
+        else:
+            assert self._process is not None
+            try:
+                self._process.kill()
+            except (OSError, ProcessLookupError):
+                # Process might have already terminated
+                pass
+    
+    def _send_signal(self, sig: int) -> None:
+        """
+        Sends a signal to the subprocess and, on POSIX, to all of its descendants
+        in the same process group.
+        
+        Signaling only the direct subprocess is insufficient when it is a
+        wrapper like `poetry run` + `xvfb-run`: poetry exec()s into xvfb-run,
+        a shell script that defers SIGINT until its foreground child exits,
+        so the real command (ex: `crystal test`) would never see the signal.
+        """
+        assert self._process is not None
+        try:
+            if os.name == 'posix':
+                os.killpg(self._process.pid, sig)
+            else:
+                os.kill(self._process.pid, sig)
+        except (OSError, ProcessLookupError):
+            # Process might have already terminated
+            pass
 
 
 if __name__ == "__main__":
