@@ -178,7 +178,8 @@ jobs:
           CRYSTAL_EXCLUDE_TESTS_MARKED: 'slow'
           CRYSTAL_NONASAN_PYTHON_PATH: ${{ steps.install-nonasan-python.outputs.python-path }}
         run: |
-          crystal test --parallel ${TEST_NAMES}
+          python3 .github/workflows/watchdog.py --timeout=120 -- \
+            crystal test --parallel ${TEST_NAMES}
   
   build-linux-asan:
     name: "Build for Linux (with ASAN)"
