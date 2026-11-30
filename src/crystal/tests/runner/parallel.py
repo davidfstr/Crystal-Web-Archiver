@@ -700,11 +700,14 @@ def _run_worker(
         if verbose:
             print(f'[Worker {worker_id}] Starting with pid {process.pid}', file=sys.stderr)
         
-        # Wrap stdout to copy output to log file and to provide interruptability.
-        # Compose: process.stdout -> TeeReader -> InterruptableReader.
-        reader = InterruptableReader(
-            TeeReader(process.stdout, log_file_path),
-            interrupt_read_pipe,
+        # Wrap stdout to provide interruptability and to copy output to log file.
+        # Compose: process.stdout -> InterruptableReader -> TeeReader.
+        # 
+        # NOTE: InterruptableReader must wrap process.stdout directly because
+        #       it reads from the file descriptor of process.stdout directly.
+        reader = TeeReader(
+            InterruptableReader(process.stdout, interrupt_read_pipe),
+            log_file_path,
         )
         with closing(reader):
             

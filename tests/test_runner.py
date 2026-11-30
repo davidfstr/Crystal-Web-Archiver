@@ -13,6 +13,7 @@ from crystal.tests.runner.parallel import (
 from crystal.tests.runner.shared import normalize_test_names
 from crystal.tests.util import xtempfile
 from crystal.util.pipes import create_selectable_pipe
+from crystal.util.readers import InterruptableReader
 from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 import os
@@ -512,7 +513,7 @@ class TestInterruptRunParallelTestWorker:
     # NOTE: This is expected to be the MOST COMMON location where interrupts will occur
     def test_when_interrupt_while_subprocess_is_running_test_then_exits_gracefully(self, subtests: pytest.Subtests) -> None:
         # Strategy:
-        # - Wait until a few calls to stdout.readline() are made,
+        # - Wait until a few calls to reader.readline() are made,
         #   then trigger the interrupt shortly afterward.
         #     - Case 1: Child process interupted before parent process interrupted
         #     - Case 2: Parent process interupted before child process interrupted
@@ -541,18 +542,18 @@ class TestInterruptRunParallelTestWorker:
                     returncode=None
                 )
                 
-                # Track calls to stdout.readline() and trigger interrupt on Nth call
+                # Track calls to reader.readline() and trigger interrupt on Nth call
                 readline_call_count = 0
-                original_readline = child_process.stdout.readline
-                def mock_readline() -> str:
+                original_readline = InterruptableReader.readline
+                def mock_readline(self_: InterruptableReader) -> str:
                     nonlocal readline_call_count
                     readline_call_count += 1
                     if readline_call_count == 7:
                         child_process.send_signal(signal.SIGINT)
-                    return original_readline()
+                    return original_readline(self_)
                 
                 with patch('subprocess.Popen', return_value=child_process):
-                    with patch.object(child_process.stdout, 'readline', side_effect=mock_readline):
+                    with patch.object(InterruptableReader, 'readline', mock_readline):
                         result = run_worker()
                 
                 # Verify the result
@@ -592,18 +593,18 @@ class TestInterruptRunParallelTestWorker:
                     returncode=0
                 )
                 
-                # Track calls to stdout.readline() and trigger interrupt on Nth call
+                # Track calls to reader.readline() and trigger interrupt on Nth call
                 readline_call_count = 0
-                original_readline = child_process.stdout.readline
-                def mock_readline() -> str:
+                original_readline = InterruptableReader.readline
+                def mock_readline(self_: InterruptableReader) -> str:
                     nonlocal readline_call_count
                     readline_call_count += 1
                     if readline_call_count == 6:
                         interrupt_parent_process()
-                    return original_readline()
+                    return original_readline(self_)
                 
                 with patch('subprocess.Popen', return_value=child_process):
-                    with patch.object(child_process.stdout, 'readline', side_effect=mock_readline):
+                    with patch.object(InterruptableReader, 'readline', mock_readline):
                         result = run_worker()
                 
                 # Verify the result
@@ -784,16 +785,16 @@ class TestInterruptRunParallelTestWorker:
                 # Track calls to reader.readline() and trigger interrupt on first call after stdin closed
                 # We'll use a flag to track when stdin has been closed
                 readline_call_count = 0
-                original_readline = child_process.stdout.readline
-                def mock_readline() -> str:
+                original_readline = InterruptableReader.readline
+                def mock_readline(self_: InterruptableReader) -> str:
                     nonlocal readline_call_count
                     readline_call_count += 1
                     if readline_call_count == 11:
                         child_process.send_signal(signal.SIGINT)
-                    return original_readline()
+                    return original_readline(self_)
                 
                 with patch('subprocess.Popen', return_value=child_process):
-                    with patch.object(child_process.stdout, 'readline', side_effect=mock_readline):
+                    with patch.object(InterruptableReader, 'readline', mock_readline):
                         result = run_worker()
                 
                 # Verify the result
@@ -846,16 +847,16 @@ class TestInterruptRunParallelTestWorker:
                 
                 # Track calls to reader.readline() and trigger interrupt on first call after stdin closed
                 readline_call_count = 0
-                original_readline = child_process.stdout.readline
-                def mock_readline() -> str:
+                original_readline = InterruptableReader.readline
+                def mock_readline(self_: InterruptableReader) -> str:
                     nonlocal readline_call_count
                     readline_call_count += 1
                     if readline_call_count == 10:
                         interrupt_parent_process()
-                    return original_readline()
+                    return original_readline(self_)
                 
                 with patch('subprocess.Popen', return_value=child_process):
-                    with patch.object(child_process.stdout, 'readline', side_effect=mock_readline):
+                    with patch.object(InterruptableReader, 'readline', mock_readline):
                         result = run_worker()
                 
                 # Verify the result
@@ -938,7 +939,7 @@ class _MockProcess:
     
     Simulates a subprocess with realistic stdin/stdout streams and process lifecycle methods.
     The mock process will appear to terminate after any one of these situations:
-    - all stdout_lines are read from process.stdin
+    - immediately, if returncode=<int>, since all stdout_lines are written immediately
     - process.send_signal() is called
     - process.terminate() is called
     """
@@ -947,7 +948,8 @@ class _MockProcess:
         """
         Arguments:
         * stdout_lines -- Lines to return when reading from stdout (without newlines).
-        * returncode -- Return code to simulate after all lines read from stdout.
+        * returncode -- Return code to simulate after all lines written to stdout,
+            or None if the process should not terminate on its own.
         """
         self.stdin = _MockWritableFile()
         self.stdout = _MockReadableFile(stdout_lines)
@@ -965,24 +967,12 @@ class _MockProcess:
                 f'*** MockProcess: Process expected to terminate normally '
                 f'because initialized with returncode=<int> but process.send_signal() was called. '
                 f'Check that the returncode=<int> given to MockProcess is correct.')
-        if not self.stdout._at_eof():
-            line = self.stdout.readline()
-            self._warn(
-                f'*** MockProcess: Expected no more stdout_lines '
-                f'to be defined at time of process.send_signal() call but got: {line!r}. '
-                f'Check that the stdout_lines given to MockProcess is correct.')
         # TODO: Investigate whether Windows has a different returncode behavior
         #       here when compared with macOS and Linux.
         self.terminate(_returncode=-signum)
     
     def wait(self, timeout: float | None = None) -> int:
         """Wait for process to terminate and return returncode."""
-        if not self.stdout._at_eof():
-            line = self.stdout.readline()
-            self._warn(
-                f'*** MockProcess.wait(): Expected no more stdout_lines '
-                f'to be defined at time of process.wait() call but got: {line!r}. '
-                f'Check that the stdout_lines given to MockProcess is correct.')
         if self.returncode is None:
             if self._returncode_after_stdout is None:
                 self._warn(
@@ -999,13 +989,11 @@ class _MockProcess:
         """Return the returncode if process has terminated, None otherwise."""
         if self.returncode is not None:
             return self.returncode
-        if self.stdout._at_eof():
-            if self._returncode_after_stdout is None:
-                return None
-            else:
-                return self.wait()
-        else:
+        if self._returncode_after_stdout is None:
             return None
+        else:
+            # NOTE: All stdout lines were written when the process started
+            return self.wait()
     
     def terminate(self, *, _returncode: int = -signal.SIGTERM) -> None:
         """Terminate the process."""
@@ -1045,43 +1033,35 @@ class _MockReadableFile:
     """
     Mock file object that simulates a subprocess stdout stream.
     
-    Supports both text-mode reading (readline()) and file descriptor operations (fileno()).
-    This class uses a real pipe internally to provide a legitimate file descriptor
-    that can be used with select.select().
+    Uses a real pipe internally to provide a legitimate file descriptor
+    that can be used with select.select() and read from directly,
+    as InterruptableReader does.
+    
+    If any lines are given then they are all written to the pipe immediately,
+    followed by EOF, as if the process wrote all of its output and then
+    closed its stdout. Otherwise the pipe stays open (with no data) until
+    the process is terminated.
     """
+    
+    encoding = 'utf-8'
     
     def __init__(self, lines: list[str]):
         """
         Arguments:
-        * lines -- Lines to return when reading. Each line should NOT include newline.
+        * lines -- Lines to output. Each line should NOT include newline.
         """
-        self._lines = lines
-        self._line_index = 0
-        self._closed = False
-        # Create a real pipe to provide a real file descriptor
         self._pipe = create_selectable_pipe()
-        if self._line_index < len(self._lines):
-            # Send "input available" signal byte
-            self._pipe.writable_end.write(b'\x00')
+        if len(lines) > 0:
+            self._pipe.writable_end.write(
+                ''.join(line + '\n' for line in lines).encode(self.encoding))
+            self._pipe.writable_end.close()
     
     def fileno(self) -> int:
         """Return the file descriptor for this file."""
         return self._pipe.readable_end.fileno()
     
-    def readline(self) -> str:
-        """Read and return the next line."""
-        if self._closed or self._at_eof():
-            return ''
-        line = self._lines[self._line_index]
-        self._line_index += 1
-        if not self._at_eof():
-            # Send "input available" signal byte
-            self._pipe.writable_end.write(b'\x00')
-        return line + '\n'
-    
     def close(self) -> None:
         """Close the file."""
-        self._closed = True
         try:
             self._pipe.readable_end.close()
         except OSError:
@@ -1090,9 +1070,6 @@ class _MockReadableFile:
             self._pipe.writable_end.close()
         except OSError:
             pass
-    
-    def _at_eof(self) -> bool:
-        return self._line_index >= len(self._lines)
 
 
 class _MockWritableFile:

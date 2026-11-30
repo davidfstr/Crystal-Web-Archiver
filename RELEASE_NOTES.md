@@ -19,7 +19,13 @@ Release Notes ⋮
           (like `xkcd.com`) are now verified using the system certificate store.
         * HTTPS certificates for AWS S3 connections are now verified using the
           system certificate store rather than botocore's static certificate bundle.
-* Resource downloads now use a small random delay variation (jitter).
+
+* Downloading improvements
+    * Resource downloads now use a small random delay variation (jitter).
+
+* Testing improvements
+    * Fix `crystal test --parallel` sometimes hanging after a test finished,
+      when a test worker printed several lines in quick succession.
 
 ### v2.3.0 (April 2, 2026)
 
