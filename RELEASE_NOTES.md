@@ -10,7 +10,7 @@ Release Notes ⋮
 [high-priority issues]: https://github.com/davidfstr/Crystal-Web-Archiver/issues?q=is%3Aopen+is%3Aissue+label%3Apriority-high
 [medium-priority issues]: https://github.com/davidfstr/Crystal-Web-Archiver/issues?q=is%3Aopen+is%3Aissue+label%3Apriority-medium
 
-### main
+#### v2.3.1 (December 1, 2026)
 
 * Security improvements
     * Crystal no longer bundles any HTTPS CA certificates. Certificates are now
@@ -19,9 +19,13 @@ Release Notes ⋮
           (like `xkcd.com`) are now verified using the system certificate store.
         * HTTPS certificates for AWS S3 connections are now verified using the
           system certificate store rather than botocore's static certificate bundle.
+    * Upgrade bundled libraries to newer versions,
+      including lxml, urllib3, BeautifulSoup, soupsieve, and boto3.
 
 * Downloading improvements
-    * Resource downloads now use a small random delay variation (jitter).
+    * The delay between downloads now varies randomly by up to 0.2 seconds (jitter).
+      Multiple copies of Crystal downloading from the same website
+      no longer send requests in lockstep, which could cause load spikes.
 
 * Testing improvements
     * Fix `crystal test --parallel` sometimes hanging after a test finished,
