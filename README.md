@@ -22,8 +22,8 @@ Download ⬇︎
 
 Either install a binary version of Crystal:
 
-* [macOS 14 and later](https://github.com/davidfstr/Crystal-Web-Archiver/releases/download/v2.3.0/crystal-mac-2.3.0.dmg)
-* [Windows 11 and later](https://github.com/davidfstr/Crystal-Web-Archiver/releases/download/v2.3.0/crystal-win-2.3.0.exe)
+* [macOS 14 and later](https://github.com/davidfstr/Crystal-Web-Archiver/releases/download/v2.3.1/crystal-mac-2.3.1.dmg)
+* [Windows 11 and later](https://github.com/davidfstr/Crystal-Web-Archiver/releases/download/v2.3.1/crystal-win-2.3.1.exe)
 
 Or install from source, using pipx:
 

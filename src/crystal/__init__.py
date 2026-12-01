@@ -1,4 +1,4 @@
-__version__ = '2.3.0'
+__version__ = '2.3.1'
 _build_year = 2026
 
 APP_NAME = 'Crystal'
