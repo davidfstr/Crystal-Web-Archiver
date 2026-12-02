@@ -9,7 +9,9 @@ APP_PATH="$1"
 APP_NAME=$(basename "$APP_PATH")
 
 # Find all binary files
-BINARIES=$(find "$APP_PATH" -type f \( -name "*.so" -o -name "*.dylib" -o -perm +111 \) ! -name "*.sh" ! -name "*.pem" 2>/dev/null || true)
+# NOTE: fetch_macholib is an executable shell script from Python's ctypes package,
+#       which py2app >= 0.28.9 copies into the bundle on Python 3.13+
+BINARIES=$(find "$APP_PATH" -type f \( -name "*.so" -o -name "*.dylib" -o -perm +111 \) ! -name "*.sh" ! -name "*.pem" ! -name "fetch_macholib" 2>/dev/null || true)
 if [ -z "$BINARIES" ]; then
     echo "WARNING: No binaries found to check"
     exit 1
