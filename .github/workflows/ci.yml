@@ -367,7 +367,7 @@ jobs:
     strategy:
       matrix:
         os:
-          # NOTE: Earliest macOS supported by Crystal is macOS 13 (from the README)
+          # NOTE: Earliest macOS supported by Crystal is macOS 14 (from the README)
           #- macos-12   # no longer supported by GitHub Actions after 12/3/2024
           #- macos-13   # last macOS runner to run on Intel rather than arm64; no longer supported by GitHub Actions after 12/4/2025
           #- macos-14  # no longer supported by GitHub Actions as of 11/29/2026
