@@ -512,10 +512,14 @@ def fg_wait_for(condition_func: Callable[[], bool], *, timeout: float | None, po
     Raises:
     * TimeoutError -- if the condition does not become true within the specified timeout
     """
+    from crystal.util.wx_fake import HeadlessModeError
     import wx
     
     start_time = time.monotonic()  # capture
-    app = wx.GetApp()
+    try:
+        app = wx.GetApp()
+    except HeadlessModeError:
+        app = None
     loop = app.GetTraits().CreateEventLoop() if app is not None else None
     with (wx.EventLoopActivator(loop) if app is not None else nullcontext()):
         while True:
